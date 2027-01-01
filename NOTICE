@@ -1,0 +1,20 @@
+taubenturret-pi4
+Derived from taubenturret — Copyright (C) 2026 Michael Weber (https://github.com/MLWeber/taubenturret)
+Licensed under the GNU General Public License v3.0 (GPL-3.0).
+
+This project relies on the following open-source libraries:
+
+* Ultralytics YOLO (AGPL-3.0 License) - https://github.com/ultralytics/ultralytics
+* ncnn (BSD-3-Clause License) - https://github.com/Tencent/ncnn
+* NumPy (BSD-3-Clause License) - https://github.com/numpy/numpy
+* OpenCV-Python (MIT License) - https://github.com/opencv/opencv-python
+* OpenCV (Apache 2.0 License) - https://github.com/opencv/opencv
+* Requests (Apache 2.0 License) - https://github.com/psf/requests
+* python-dotenv (BSD-3-Clause License) - https://github.com/theskumar/python-dotenv
+* rpi-hardware-pwm (MIT License) - https://github.com/Pioreactor/rpi-hardware-pwm
+* Picamera2 (BSD-2-Clause License) - https://github.com/raspberrypi/picamera2
+* libgpiod / python3-libgpiod (LGPL-2.1+ License) - https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git
+* FastAPI (MIT License, optional calibration UI) - https://github.com/tiangolo/fastapi
+* Uvicorn (BSD-3-Clause License, optional calibration UI) - https://github.com/encode/uvicorn
+
+See the respective source repositories for full license texts and copyright details.

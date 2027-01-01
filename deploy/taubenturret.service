@@ -1,0 +1,20 @@
+[Unit]
+Description=TaubenTurret Pi 4 — Standalone Automated Pigeon Deterrent
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=gpio
+WorkingDirectory=__REPO_DIR__
+ExecStart=__REPO_DIR__/.venv/bin/taubenturret
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+# Keep Pi 4 responsive and avoid OOM-killing SSH if RAM is tight
+OOMScoreAdjust=200
+
+[Install]
+WantedBy=multi-user.target

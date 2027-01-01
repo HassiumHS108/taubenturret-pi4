@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>TaubenTurret Pi 4 — Calibration</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0f1419;
+      --panel: #182028;
+      --border: #2c3846;
+      --text: #eef2f6;
+      --muted: #93a3b5;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f4f7fa;
+        --panel: #ffffff;
+        --border: #d5dde5;
+        --text: #111827;
+        --muted: #4b5563;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 1rem;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 1rem; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .badge {
+      padding: .25rem .65rem;
+      border-radius: 999px;
+      font-size: .85rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+    }
+    .stage { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+    #preview { display: block; width: 100%; height: auto; user-select: none; }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; align-items: center; }
+    button {
+      font: inherit;
+      font-size: .9rem;
+      padding: .45rem .85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #081018; border-color: transparent; font-weight: 600; }
+    button.danger { border-color: var(--danger); color: var(--danger); }
+    button.active { outline: 2px solid var(--accent); }
+    .status { font-size: .9rem; color: var(--muted); min-height: 1.4em; margin-top: .5rem; }
+    .hint { font-size: .85rem; color: var(--muted); margin: .25rem 0 0; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>TaubenTurret Pi 4 — Day-1 Calibration</h1>
+      <div class="badge" id="sensor-badge">Loading sensor status...</div>
+    </header>
+
+    <section class="card">
+      <div class="toolbar" style="margin-top:0; margin-bottom:.75rem;">
+        <button id="mode-zone" class="active" type="button">Mode: Draw Balcony Zone</button>
+        <button id="mode-aim" type="button">Mode: Click to Aim Servos</button>
+        <button id="btn-refresh" type="button">Refresh Snapshot</button>
+      </div>
+
+      <div class="stage">
+        <img id="preview" alt="Camera calibration snapshot" src="/api/snapshot">
+        <canvas id="overlay"></canvas>
+      </div>
+
+      <p class="hint" id="mode-hint">
+        Click points around your balcony to define the allowed firing polygon (neighbors/street outside stay safe).
+      </p>
+
+      <div class="toolbar">
+        <button id="btn-undo" type="button">Undo Point</button>
+        <button id="btn-clear" type="button">Clear Polygon</button>
+        <button id="btn-save" class="primary" type="button">Save Zone (zone.json)</button>
+        <button id="btn-park" type="button">Park Servos</button>
+        <button id="btn-water" class="danger" type="button">Test Water (0.3s)</button>
+        <button id="btn-buzzer" type="button">Test Frost Buzzer</button>
+        <button id="btn-wa" type="button">Test CallMeBot WhatsApp</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script>
+    const img = document.getElementById("preview");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const sensorBadge = document.getElementById("sensor-badge");
+    const modeHint = document.getElementById("mode-hint");
+
+    let mode = "zone"; // "zone" | "aim"
+    let points = [];   // normalized [[x, y], ...]
+    let aimDot = null; // [x, y]
+
+    function setStatus(msg) { statusEl.textContent = msg; }
+
+    function syncCanvasSize() {
+      const rect = img.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+        draw();
+      }
+    }
+
+    function draw() {
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (points.length > 0) {
+        ctx.beginPath();
+        points.forEach(([px, py], i) => {
+          const x = px * w, y = py * h;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        if (points.length >= 3) {
+          ctx.closePath();
+          ctx.fillStyle = "rgba(34, 197, 94, 0.22)";
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        points.forEach(([px, py], i) => {
+          ctx.beginPath();
+          ctx.arc(px * w, py * h, 5, 0, Math.PI * 2);
+          ctx.fillStyle = "#22c55e";
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.font = "12px system-ui";
+          ctx.fillText(String(i + 1), px * w + 7, py * h - 5);
+        });
+      }
+
+      if (aimDot) {
+        const ax = aimDot[0] * w, ay = aimDot[1] * h;
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ax - 12, ay); ctx.lineTo(ax + 12, ay);
+        ctx.moveTo(ax, ay - 12); ctx.lineTo(ax, ay + 12);
+        ctx.stroke();
+      }
+    }
+
+    async function postJson(url, body = {}) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function refreshSnapshot() {
+      img.src = `/api/snapshot?t=${Date.now()}`;
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        points = data.polygon || [];
+        const tempTxt = data.temperature_c !== null
+          ? `${data.temperature_c.toFixed(1)} °C (${data.is_frost ? "FROST GUARD ACTIVE" : "OK"})`
+          : "DS18B20 not detected";
+        sensorBadge.textContent = `Outdoor: ${tempTxt}`;
+        draw();
+      } catch (err) {
+        sensorBadge.textContent = "Status unavailable";
+      }
+    }
+
+    canvas.addEventListener("pointerdown", async (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const py = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+
+      if (mode === "zone") {
+        points.push([px, py]);
+        draw();
+        setStatus(`Added vertex #${points.length} (${(px * 100).toFixed(1)}%, ${(py * 100).toFixed(1)}%).`);
+      } else {
+        aimDot = [px, py];
+        draw();
+        try {
+          const out = await postJson("/api/aim", { pct_x: px, pct_y: py });
+          setStatus(`Aimed servos -> pan=${out.phi}°, tilt=${out.theta}° (travel ~${out.travel_sec}s)`);
+        } catch (err) {
+          setStatus(`Aim error: ${err.message}`);
+        }
+      }
+    });
+
+    document.getElementById("mode-zone").onclick = () => {
+      mode = "zone";
+      document.getElementById("mode-zone").classList.add("active");
+      document.getElementById("mode-aim").classList.remove("active");
+      modeHint.textContent = "Click points around your balcony to define the allowed firing polygon.";
+    };
+    document.getElementById("mode-aim").onclick = () => {
+      mode = "aim";
+      document.getElementById("mode-aim").classList.add("active");
+      document.getElementById("mode-zone").classList.remove("active");
+      modeHint.textContent = "Click anywhere on the image to point the servos at that spot (does not fire water).";
+    };
+    document.getElementById("btn-refresh").onclick = () => { refreshSnapshot(); setStatus("Snapshot refreshed."); };
+    document.getElementById("btn-undo").onclick = () => { points.pop(); draw(); setStatus("Removed last vertex."); };
+    document.getElementById("btn-clear").onclick = () => { points = []; draw(); setStatus("Polygon cleared."); };
+    document.getElementById("btn-save").onclick = async () => {
+      try {
+        const out = await postJson("/api/zone", { polygon: points });
+        setStatus(`Saved zone.json with ${out.vertices} vertices.`);
+      } catch (err) {
+        setStatus(`Save failed: ${err.message}`);
+      }
+    };
+    document.getElementById("btn-park").onclick = async () => {
+      await postJson("/api/park");
+      aimDot = null;
+      draw();
+      setStatus("Turret parked and PWM detached.");
+    };
+    document.getElementById("btn-water").onclick = async () => {
+      try {
+        const out = await postJson("/api/test/water");
+        setStatus(out.fired ? "Water pulse fired!" : "Ignored (cooldown active).");
+      } catch (err) {
+        setStatus(`Water test blocked: ${err.message}`);
+      }
+    };
+    document.getElementById("btn-buzzer").onclick = async () => {
+      const out = await postJson("/api/test/buzzer");
+      setStatus(out.buzzed ? "Frost buzzer sounded!" : "Buzzer disabled or in cooldown.");
+    };
+    document.getElementById("btn-wa").onclick = async () => {
+      try {
+        await postJson("/api/test/whatsapp");
+        setStatus("CallMeBot WhatsApp test sent!");
+      } catch (err) {
+        setStatus(`WhatsApp test failed: ${err.message}`);
+      }
+    };
+
+    img.addEventListener("load", syncCanvasSize);
+    window.addEventListener("resize", syncCanvasSize);
+    loadStatus();
+  </script>
+</body>
+</html>

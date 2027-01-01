@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & local calibration
+.env
+zone.json
+
+# Runtime artifacts & models
+recordings/
+models/
+*.pt
+*.log
+*.h264
+*.mp4
+*.tmp
+
+# OS / IDE
+.DS_Store
+.vscode/
